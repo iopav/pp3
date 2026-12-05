@@ -12,7 +12,7 @@ class CompletionTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name) / 'run'
         self.config = dict(method='ann', epochs=2, dataset='texture-mini', seed=57,
-                           batch_size=128, data_root='/data/texture-mini',
+                           batch_size=128, lr=.001, data_root='/data/texture-mini',
                            device_name='GPU A', torch_version='old')
 
     def write_run(self):
@@ -43,7 +43,7 @@ class CompletionTests(unittest.TestCase):
 
     def test_changed_configuration_is_not_skipped(self):
         self.write_run()
-        for key, value in [('epochs', 3), ('batch_size', 64), ('dataset', 'shd'),
+        for key, value in [('epochs', 3), ('lr', .03), ('batch_size', 64), ('dataset', 'shd'),
                            ('data_root', '/another/path'), ('seed', 42)]:
             with self.subTest(key=key), self.assertRaisesRegex(FileExistsError, 'configuration differs'):
                 skip_completed(self.path, dict(self.config, **{key: value}))

@@ -28,10 +28,9 @@ class TrainingSettingsTests(unittest.TestCase):
     def test_dataset_specific_learning_rate_and_other_methods(self):
         self.assertEqual(defaults_for('rnn', 'texture-mini')['epochs'], 49)
         self.assertNotEqual(defaults_for('rnn', 'texture-mini')['lr'], .001)
-        for method, dataset in [('rnn', 'shd'), ('rnn', 'texture'),
-                                ('ann', 'texture-mini'), ('rsnn', 'texture-mini'),
-                                ('snnsurrogate', 'texture-mini')]:
-            self.assertEqual(defaults_for(method, dataset)['lr'], .001)
+        for method in run_all.GRADIENT_METHODS:
+            for dataset in ('shd', 'texture'):
+                self.assertEqual(defaults_for(method, dataset)['lr'], .001)
 
     def test_gatezo_entry_applies_epoch_override_to_native_budget(self):
         import gatezo

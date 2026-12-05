@@ -1,14 +1,14 @@
 # 独立 Texture 实验
 
-总入口 `run_all.py` 顺序执行 RNN、RSNN、SNN surrogate、ANN、GateZO、普通 BDNN 六个独立进程；失败即停止，同一时间只运行一个方法。梯度模型默认单隐藏层49单元、49 epoch、batch size 128、seed 57。Texture-mini RNN 使用 Adam lr=0.03，其余梯度模型仍使用 lr=0.001，betas=(0.9,0.999)、eps=1e-8。默认配置位于 defaults.json，RNN 学习率覆盖仅作用于 Texture-mini。GateZO 默认49个增长 loop；普通 BDNN 保留原生参数及停止条件，不受公共 --epochs 限制。两种 BDNN 方法均不使用 Adam。
+总入口 `run_all.py` 顺序执行 RNN、RSNN、SNN surrogate、ANN、GateZO、普通 BDNN 六个独立进程；失败即停止，同一时间只运行一个方法。梯度模型默认单隐藏层49单元、49 epoch、batch size 128、seed 57。Texture-mini 的 Adam 学习率分别为 RNN 0.03、ANN 0.03、RSNN 0.05、SNN surrogate 0.1，betas=(0.9,0.999)、eps=1e-8。默认配置位于 defaults.json，这些学习率覆盖仅作用于 Texture-mini，其他数据集仍使用0.001。GateZO 默认49个增长 loop；普通 BDNN 保留原生参数及停止条件，不受公共 --epochs 限制。两种 BDNN 方法均不使用 Adam。
 
 ```bash
-python texture_experiments/run_all.py --gpu 0 --epochs 49 --output texture_experiments/outputs_49_rnnlr003
+python texture_experiments/run_all.py --gpu 0 --epochs 49 --output texture_experiments/outputs_49_tuned
 python texture_experiments/run_all.py --experiments rnn rsnn snnsurrogate ann gatezo bdnn
 python texture_experiments/run_all.py --cpu --smoke --experiments rnn rsnn snnsurrogate ann gatezo --output /path/to/new-output
 python texture_experiments/run_all.py --dry-run
 python texture_experiments/bdnn.py --device cpu
-sbatch texture_experiments/submit.sbatch --epochs 49 --output texture_experiments/outputs_49_rnnlr003
+sbatch texture_experiments/submit.sbatch --epochs 49 --output texture_experiments/outputs_49_tuned
 ```
 
 ## 数据与模型
@@ -25,7 +25,19 @@ GateZO 调用相邻 texture_bdnn_gatezo_bundle，使用既有 validation_checkpo
 
 RNN 学习率在训练集内固定分层划分768个训练样本和192个验证样本，全部候选使用49轮、batch size 128、相同结构和采样顺序；不读取测试数组。先在种子57–59比较9个学习率，再对原值和最优两个候选补充种子60–61。五种子平均验证准确率：0.001为37.60%，0.02为52.50%，0.03为60.63%，据此固定0.03；各随机种子仍有明显波动。选择记录及逐次结果保存在 rnn_lr_validation.json，脚本为 tune_rnn.py。固定选择后在本地 RTX 4060 Laptop 上用全训练集、seed 57、49轮做对照，0.001与0.03的最终测试准确率分别为20.00%和73.75%，测试结果未用于继续选参。跨设备数值可能不同，不保证集群重复得到同一准确率。
 
-复现选参分别运行 `python texture_experiments/tune_rnn.py --output /new/search.json`、`python texture_experiments/tune_rnn.py --lrs 0.005 0.02 0.05 0.1 --output /new/expanded.json` 和 `python texture_experiments/tune_rnn.py --lrs 0.001 0.02 0.03 --seeds 60 61 --output /new/confirm.json`。每条命令的输出路径必须尚不存在；原值与入围值按五个种子的平均验证准确率比较。总入口可用 `--rnn-lr` 只覆盖 RNN，独立梯度方法入口可用 `--lr`；最终 config.json 和 checkpoint 均记录实际学习率。
+复现 RNN 选参分别运行 `python texture_experiments/tune_rnn.py --output /new/search.json`、`python texture_experiments/tune_rnn.py --lrs 0.005 0.02 0.05 0.1 --output /new/expanded.json` 和 `python texture_experiments/tune_rnn.py --lrs 0.001 0.02 0.03 --seeds 60 61 --output /new/confirm.json`。每条命令的输出路径必须尚不存在；原值与入围值按五个种子的平均验证准确率比较。总入口支持 `--rnn-lr`、`--ann-lr`、`--rsnn-lr`、`--snnsurrogate-lr` 分别覆盖对应模型，独立梯度方法入口可用 `--lr`；最终 config.json 和 checkpoint 均记录实际学习率。
+
+ANN、RSNN、SNN surrogate 使用相同训练侧768/192分层划分和49轮预算，各完成27次验证训练：先以种子57–59比较0.0003、0.001、0.003、0.01、0.03，再补查0.05和0.1；对原值和前两名补充种子60–61，按五种子平均最终验证准确率选择，平局时取较低交叉熵。对应脚本为 tune_learning_rates.py，完整索引、逐次结果、数据与源码哈希记录在 learning_rate_validation.json。脚本不加载 X_test/Y_test，不按最佳验证 epoch 提前截取模型；各候选都使用最后第49轮。
+
+| 方法 | 原学习率五种子平均验证准确率 | 新学习率 | 新学习率五种子平均验证准确率 |
+| --- | ---: | ---: | ---: |
+| ANN | 53.02% | 0.03 | 97.19% |
+| RSNN | 68.85% | 0.05 | 86.98% |
+| SNN surrogate | 54.90% | 0.1 | 98.23% |
+
+复现时使用 `python texture_experiments/tune_learning_rates.py --method ann --output /new/ann_search.json`；将 method 替换为 rsnn 或 snnsurrogate。第二阶段追加 `--lrs 0.05 0.1` 并使用新输出文件。确认阶段使用 `--seeds 60 61`，ANN 的 lrs 为 `0.001 0.03 0.1`，RSNN 为 `0.001 0.05 0.03`，SNN surrogate 为 `0.001 0.1 0.05`。以上是验证集选参结果，不等同于测试准确率；固定参数后的同机全训练集对照另外记录在选择文件中，不用于再次调参。
+
+固定选择后的本地 RTX 4060 Laptop、seed 57、49轮完整训练对照：ANN 最终测试准确率从52.92%提高至99.17%，RSNN 从70.42%提高至93.75%，SNN surrogate 从56.25%提高至99.17%；每次仅在最后测试一次，未按测试结果再次选参。各对照的配置除学习率及优化器学习率记录外一致，checkpoint 均核对为49轮并保存实际学习率。这是单种子测试结果，不能替代跨种子测试统计或保证集群设备得到相同数值。
 
 ## 指标与测量边界
 

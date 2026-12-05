@@ -8,6 +8,7 @@ import sys
 from settings import defaults_for
 
 METHODS = ('rnn', 'rsnn', 'snnsurrogate', 'ann', 'gatezo', 'bdnn')
+GRADIENT_METHODS = ('rnn', 'rsnn', 'snnsurrogate', 'ann')
 
 
 def main():
@@ -18,15 +19,19 @@ def main():
     parser.add_argument('--seed', type=int, default=57)
     parser.add_argument('--epochs', type=int, default=defaults_for('rnn', 'texture-mini')['epochs'],
                         help='Epoch/growth budget for five methods; native BDNN is excluded')
-    parser.add_argument('--rnn-lr', type=float, help='Override only RNN Adam learning rate')
+    for method in GRADIENT_METHODS:
+        parser.add_argument('--'+method+'-lr', type=float,
+                            help=f'Override only {method} Adam learning rate')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--eval-each-epoch', action='store_true',
                         help='Legacy flag: single-epoch energy windows without extra train evaluation')
     args, extra = parser.parse_known_args()
     if args.epochs < 1:
         parser.error('epochs must be positive')
-    if args.rnn_lr is not None and (not math.isfinite(args.rnn_lr) or args.rnn_lr <= 0):
-        parser.error('rnn-lr must be finite and positive')
+    for method in GRADIENT_METHODS:
+        rate = getattr(args, method+'_lr')
+        if rate is not None and (not math.isfinite(rate) or rate <= 0):
+            parser.error(method+'-lr must be finite and positive')
     if '--smoke' in extra and 'bdnn' in args.experiments:
         parser.error('Native BDNN preserves the full dataset and original parameters; exclude bdnn from --smoke or supply a small dataset without --smoke.')
     if args.cpu and args.gpu is not None:
@@ -52,8 +57,8 @@ def main():
                    '--seed', str(args.seed), *extra]
         if method != 'bdnn':
             command.extend(['--epochs', str(args.epochs)])
-        if method == 'rnn' and args.rnn_lr is not None:
-            command.extend(['--lr', str(args.rnn_lr)])
+        if method in GRADIENT_METHODS and getattr(args, method+'_lr') is not None:
+            command.extend(['--lr', str(getattr(args, method+'_lr'))])
         if args.eval_each_epoch and method not in ('gatezo', 'bdnn'):
             command.append('--eval-each-epoch')
         print(f'CUDA_VISIBLE_DEVICES={env["CUDA_VISIBLE_DEVICES"]} {command}', flush=True)

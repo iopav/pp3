@@ -15,6 +15,11 @@
   "readout": "temporal_mean",
   "power_sample_seconds": 0.1,
   "dataset_method_overrides": {
-    "texture-mini": {"rnn": {"lr": 0.03}}
+    "texture-mini": {
+      "rnn": {"lr": 0.03},
+      "ann": {"lr": 0.03},
+      "rsnn": {"lr": 0.05},
+      "snnsurrogate": {"lr": 0.1}
+    }
   }
 }
