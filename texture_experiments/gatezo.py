@@ -21,6 +21,7 @@ from metrics import compact_metrics
 from bp_memory import BP_MEMORY_VERSION, BP_MEMORY_FIELD
 from state_memory import AUX_MEMORY_VERSION, SynchronizedSegment
 from growth_policy import grow_until_neurons
+from settings import defaults_for
 
 BUNDLE = Path(__file__).resolve().parents[1] / 'texture_bdnn_gatezo_bundle'
 sys.path.insert(0, str(BUNDLE))
@@ -66,7 +67,7 @@ def array_bytes(value):
 
 
 def native_settings(*, rounds=49, growth=1, batch_size=128, device='cuda:0', seed=57):
-    """Use the native nB and L_max controls, independent of baseline epochs."""
+    """Translate the requested growth-loop budget into native nB and L_max."""
     if rounds < 1 or growth < 1:
         raise ValueError('L_max and nB must be positive')
     native = dict(GATE_ZO_DEFAULTS)
@@ -194,16 +195,20 @@ def main():
     add_data_arguments(parser)
     parser.add_argument('--output', type=Path, default=Path(__file__).parent / 'outputs')
     parser.add_argument('--device', default='cuda:0')
-    parser.add_argument('--epochs', type=int, default=100,
-                        help='Baseline compatibility argument; GateZO uses internal L_max=49')
+    parser.add_argument('--epochs', type=int, default=defaults_for('gatezo', 'texture-mini')['epochs'],
+                        help='Number of single-node growth loops; default 49')
     parser.add_argument('--batch-size', type=int, default=128)
     parser.add_argument('--seed', type=int, default=57)
-    parser.add_argument('--max-hidden', type=int, default=49)
+    parser.add_argument('--max-hidden', type=int, help='Legacy target; must equal --epochs with nB=1')
     parser.add_argument('--smoke', action='store_true')
     args = parser.parse_args()
+    if args.max_hidden is None:
+        args.max_hidden = args.epochs
+    if args.max_hidden != args.epochs:
+        parser.error('max-hidden must equal epochs for the single-node growth budget')
     from startup_power import report_startup_power
     report_startup_power(args.device)
-    native = native_settings(batch_size=args.batch_size, device=args.device, seed=args.seed)
+    native = native_settings(rounds=args.epochs, batch_size=args.batch_size, device=args.device, seed=args.seed)
     if min(args.epochs, args.batch_size, args.max_hidden) < 1:
         parser.error('epochs, batch-size and max-hidden must be positive')
     if args.max_hidden > native['L_max'] * native['nB']:
@@ -233,7 +238,7 @@ def main():
                   source=str(BUNDLE), data_root=str(args.data_root.resolve()), smoke=args.smoke,
                   train_samples=len(x), test_samples=len(x_test), seed=args.seed,
                   epochs_unit='growth_loop', stopping_policy='native_L_max_with_neuron_target',
-                  requested_epochs=args.epochs, epoch_limit_applied=False,
+                  requested_epochs=args.epochs, epoch_limit_applied=True,
                   growth_round_limit=native['L_max'], growth_round_limit_applied=True,
                   candidate_failure_policy='stop_and_fail_if_target_unmet',
                   torch_version=torch.__version__, deterministic_algorithms=True,

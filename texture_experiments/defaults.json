@@ -1,5 +1,5 @@
 {
-  "epochs": 100,
+  "epochs": 49,
   "batch_size": 128,
   "hidden_size": 49,
   "layers": 1,
@@ -13,5 +13,8 @@
   "spike_threshold": 1.0,
   "surrogate_slope": 25.0,
   "readout": "temporal_mean",
-  "power_sample_seconds": 0.1
+  "power_sample_seconds": 0.1,
+  "dataset_method_overrides": {
+    "texture-mini": {"rnn": {"lr": 0.03}}
+  }
 }

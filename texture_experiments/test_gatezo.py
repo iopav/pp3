@@ -26,7 +26,10 @@ class GateZOTests(unittest.TestCase):
         self.assertTrue(run.call_args_list[0].args[0][1].endswith('startup_power.py'))
         for call in run.call_args_list[1:]:
             command = call.args[0]
-            self.assertEqual(command[command.index('--epochs') + 1], '100')
+            if command[1].endswith('bdnn.py'):
+                self.assertNotIn('--epochs', command)
+            else:
+                self.assertEqual(command[command.index('--epochs') + 1], '100')
             self.assertNotIn('--nB', command)
             self.assertNotIn('--L-max', command)
 

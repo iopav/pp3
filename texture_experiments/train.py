@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import math
 import os
 from pathlib import Path
 import random
@@ -23,6 +24,7 @@ from completion import skip_completed
 from metrics import compact_metrics
 from bp_memory import SavedTensorMemory, BP_MEMORY_VERSION, BP_MEMORY_FIELD
 from state_memory import make_optimizer, optimizer_state_bytes, AUX_MEMORY_VERSION, SynchronizedSegment
+from settings import defaults_for
 
 
 def allocate_block_energy(rows, joules, total_energy, total_seconds):
@@ -66,7 +68,7 @@ def evaluate(model, loader, device):
 
 
 def main(method):
-    defaults = json.loads(Path(__file__).with_name('defaults.json').read_text())
+    defaults = defaults_for(method, 'texture-mini')
     parser = argparse.ArgumentParser(description=f'{method}: one hidden layer, 49 units, configurable sequence dataset')
     add_data_arguments(parser)
     parser.add_argument('--output', type=Path, default=Path(__file__).parent / 'outputs')
@@ -74,10 +76,16 @@ def main(method):
     parser.add_argument('--epochs', type=int, default=defaults['epochs'])
     parser.add_argument('--batch-size', type=int, default=defaults['batch_size'])
     parser.add_argument('--seed', type=int, default=defaults['seed'])
+    parser.add_argument('--lr', type=float, help='Override this method Adam learning rate')
     parser.add_argument('--eval-each-epoch', action='store_true',
                         help='Legacy flag: use single-epoch energy windows; no extra train evaluation')
     parser.add_argument('--smoke', action='store_true', help='One epoch; first 16 steps, <=8 samples per source split')
     args = parser.parse_args()
+    defaults = defaults_for(method, args.dataset)
+    if args.lr is not None:
+        if not math.isfinite(args.lr) or args.lr <= 0:
+            parser.error('lr must be finite and positive')
+        defaults['lr'] = args.lr
     from startup_power import report_startup_power
     report_startup_power(args.device)
     if args.epochs < 1 or args.batch_size < 1:

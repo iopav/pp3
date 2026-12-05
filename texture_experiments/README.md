@@ -1,14 +1,14 @@
 # 独立 Texture 实验
 
-总入口 `run_all.py` 顺序执行 RNN、RSNN、SNN surrogate、ANN、GateZO、普通 BDNN 六个独立进程；失败即停止，同一时间只运行一个方法。梯度模型默认单隐藏层49单元、100 epoch、batch size 128、seed 57，使用 Adam lr=0.001、betas=(0.9,0.999)、eps=1e-8。模型结构配置位于 defaults.json。GateZO 和普通 BDNN 保留候选搜索和闭式求解，不使用 Adam。
+总入口 `run_all.py` 顺序执行 RNN、RSNN、SNN surrogate、ANN、GateZO、普通 BDNN 六个独立进程；失败即停止，同一时间只运行一个方法。梯度模型默认单隐藏层49单元、49 epoch、batch size 128、seed 57。Texture-mini RNN 使用 Adam lr=0.03，其余梯度模型仍使用 lr=0.001，betas=(0.9,0.999)、eps=1e-8。默认配置位于 defaults.json，RNN 学习率覆盖仅作用于 Texture-mini。GateZO 默认49个增长 loop；普通 BDNN 保留原生参数及停止条件，不受公共 --epochs 限制。两种 BDNN 方法均不使用 Adam。
 
 ```bash
-python texture_experiments/run_all.py --gpu 0
+python texture_experiments/run_all.py --gpu 0 --epochs 49 --output texture_experiments/outputs_49_rnnlr003
 python texture_experiments/run_all.py --experiments rnn rsnn snnsurrogate ann gatezo bdnn
 python texture_experiments/run_all.py --cpu --smoke --experiments rnn rsnn snnsurrogate ann gatezo --output /path/to/new-output
 python texture_experiments/run_all.py --dry-run
 python texture_experiments/bdnn.py --device cpu
-sbatch texture_experiments/submit.sbatch --output texture_experiments/outputs_adam_bdnn
+sbatch texture_experiments/submit.sbatch --epochs 49 --output texture_experiments/outputs_49_rnnlr003
 ```
 
 ## 数据与模型
@@ -21,7 +21,11 @@ GateZO 调用相邻 texture_bdnn_gatezo_bundle，使用既有 validation_checkpo
 
 普通 BDNN 将 BDNNversion1-main 的 Python 源码复制到 bdnn_native，直接运行其中的 main_exp1.py → classification()；核心文件和 config.py 与源目录一致，入口只增加数据加载和计量。保留全部原参数，包括 nB=3、L_max=200、T_max=100、tol=0.0005、原 Lambdas/r、alpha=0.13、beta=1。保留原生误差和平台期停止、候选失败处理、逐轮测试、按测试准确率选择并裁剪结构、最终读出重拟合。不会强制达到49单元，不修正原算法中的索引或失败行为。原生 W/U/Beta 及历史数组仍以原文件名保存，文件名中的 20cla/6cla 是遗留命名，不表示当前数据集类别数。
 
-普通 BDNN 原代码使用 CPU 张量及 NumPy，--device 仅指定其 GPU 遥测设备，不会将计算迁移到 GPU。该方法的 GPU 板卡能耗不等于 CPU 训练能耗。--epochs、--batch-size、--seed 对它仅作总入口兼容，不覆盖原参数或设置随机种子，实际使用全数组计算。GateZO 的 --epochs 同样是兼容参数，增长规模由隐藏单元目标决定。pp3 根目录总入口的 BDNN 仍直接运行源目录 main_exp1.py，允许通过其既有配置覆盖超参数；本次仅补充内存观测，不修改 classification()。
+普通 BDNN 原代码使用 CPU 张量及 NumPy，--device 仅指定其 GPU 遥测设备，不会将计算迁移到 GPU。该方法的 GPU 板卡能耗不等于 CPU 训练能耗。独立入口的 --epochs、--batch-size、--seed 仅作兼容，不覆盖原参数或设置随机种子，实际使用全数组计算；总入口不向它传递 --epochs。GateZO 的 --epochs 现在实际控制增长轮数及 nB=1 下的隐藏单元目标，默认49；旧 --max-hidden 若指定必须与 --epochs 相同，候选失败仍记录失败。pp3 根目录总入口保持既有行为，本次修改仅针对 texture_experiments。
+
+RNN 学习率在训练集内固定分层划分768个训练样本和192个验证样本，全部候选使用49轮、batch size 128、相同结构和采样顺序；不读取测试数组。先在种子57–59比较9个学习率，再对原值和最优两个候选补充种子60–61。五种子平均验证准确率：0.001为37.60%，0.02为52.50%，0.03为60.63%，据此固定0.03；各随机种子仍有明显波动。选择记录及逐次结果保存在 rnn_lr_validation.json，脚本为 tune_rnn.py。固定选择后在本地 RTX 4060 Laptop 上用全训练集、seed 57、49轮做对照，0.001与0.03的最终测试准确率分别为20.00%和73.75%，测试结果未用于继续选参。跨设备数值可能不同，不保证集群重复得到同一准确率。
+
+复现选参分别运行 `python texture_experiments/tune_rnn.py --output /new/search.json`、`python texture_experiments/tune_rnn.py --lrs 0.005 0.02 0.05 0.1 --output /new/expanded.json` 和 `python texture_experiments/tune_rnn.py --lrs 0.001 0.02 0.03 --seeds 60 61 --output /new/confirm.json`。每条命令的输出路径必须尚不存在；原值与入围值按五个种子的平均验证准确率比较。总入口可用 `--rnn-lr` 只覆盖 RNN，独立梯度方法入口可用 `--lr`；最终 config.json 和 checkpoint 均记录实际学习率。
 
 ## 指标与测量边界
 

@@ -59,7 +59,7 @@ class EnergyBlockTests(unittest.TestCase):
         import torch
         saved = torch.load(out/'model.pt', weights_only=False)
         self.assertEqual(saved['completed_epochs'], epochs)
-        self.assertEqual(saved['optimizer']['param_groups'][0]['lr'], .001)
+        self.assertEqual(saved['optimizer']['param_groups'][0]['lr'], saved['config']['lr'])
         self.assertEqual(saved['optimizer']['param_groups'][0]['betas'], (.9, .999))
         self.assertTrue(saved['optimizer']['state'])
         for row in rows:
